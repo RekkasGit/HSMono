@@ -1,5 +1,6 @@
 #include "mono_runtime.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -129,17 +130,71 @@ namespace {
         return std::nullopt;
     }
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+    // The install command for each distribution family, by the ids /etc/os-release names it with (ID, ID_LIKE). The
+    // full package: a bare runtime (Debian's mono-runtime) lacks class libraries scripts use, such as
+    // Mono.Data.Sqlite, whose native side is the system's libsqlite3 (Arch's mono does not pull in sqlite).
+    struct LinuxInstall {
+        std::string_view ids;   // space-separated, with a space at each end
+        std::string_view name;
+        std::string_view command;
+    };
+    constexpr LinuxInstall kLinuxInstalls[] = {
+        {" arch ", "Arch Linux (and Manjaro, EndeavourOS, CachyOS)", "sudo pacman -S --needed mono sqlite"},
+        {" debian ubuntu ", "Debian, Ubuntu (and Mint, Pop!_OS)", "sudo apt install mono-complete"},
+        {" fedora ", "Fedora", "sudo dnf install mono-complete"},
+        {" suse opensuse ", "openSUSE", "sudo zypper install mono-complete"},
+    };
+
+    // This distribution's entry, from /etc/os-release's ID and then ID_LIKE (os-release(5)); nullptr when the file
+    // cannot be read or names none of them.
+    const LinuxInstall* ThisDistribution() {
+        std::ifstream in("/etc/os-release");
+        std::string line, id, like;
+        while (std::getline(in, line)) {
+            std::string_view v(line);
+            std::string* to = v.starts_with("ID=") ? &id : v.starts_with("ID_LIKE=") ? &like : nullptr;
+            if (!to) continue;
+            v.remove_prefix(v.find('=') + 1);
+            if (v.size() >= 2 && (v.front() == '"' || v.front() == '\'') && v.back() == v.front())
+                v = v.substr(1, v.size() - 2);
+            for (const char c : v) to->push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+        }
+        const std::string ids = id + ' ' + like;   // ID first: Mint is "linuxmint", like "ubuntu debian"
+        for (std::size_t at = 0; at < ids.size();) {
+            const std::size_t end = std::min(ids.find(' ', at), ids.size());
+            if (end > at) {
+                const std::string word = ' ' + ids.substr(at, end - at) + ' ';
+                for (const LinuxInstall& d : kLinuxInstalls)
+                    if (d.ids.find(word) != std::string_view::npos) return &d;
+            }
+            at = end + 1;
+        }
+        return nullptr;
+    }
+#endif
+
     // What a player can do when no Mono was usable: install one, or point hsmono.ini at one. Nothing is kept from a
     // failed search, so the next /mono load looks again (the ini, the installed places) and starts Mono if it is
     // there now.
     std::string HowToGetMono(const fs::path& config) {
-        std::string out = "\nHSMono needs the Mono runtime. Either:";
+        std::string out = "\nHSMono needs Mono, the full install (scripts use its class libraries too). Either:";
 #if defined(_WIN32)
-        out += "\n  install Mono for Windows, 64-bit (mono-project.com), or";
+        out += "\n  install Mono for Windows, 64-bit, from mono-project.com (Download, Windows), or";
 #elif defined(__APPLE__)
-        out += "\n  install Mono (mono-project.com's installer, or Homebrew: brew install mono), or";
+        out += "\n  install Mono from mono-project.com (Download, macOS), or with Homebrew:";
+        out += "\n      brew install mono";
+        out += "\n  or";
 #else
-        out += "\n  install Mono with your distribution's package manager (it provides libmonosgen-2.0.so.1), or";
+        if (const LinuxInstall* d = ThisDistribution()) {
+            out += "\n  install it with your package manager; on " + std::string(d->name) + ":";
+            out += "\n      " + std::string(d->command);
+        } else {
+            out += "\n  install it with your distribution's package manager, for example:";
+            for (const LinuxInstall& each : kLinuxInstalls)
+                out += "\n      " + std::string(each.name) + ": " + std::string(each.command);
+        }
+        out += "\n  or";
 #endif
         out += std::string("\n  set monodirectory= in ") + (config.empty() ? std::string("hsmono.ini") : Utf8(config / "hsmono.ini")) +
                " to a Mono folder holding " + kMonoLibrary + ", lib/mono/4.5/mscorlib.dll and etc/mono/config";
