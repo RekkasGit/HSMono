@@ -756,6 +756,141 @@ bool mono_ImGUI_HasDocking() {
 #endif
 }
 
+// ---- kept windows: the script's parts whose drawing can stand (MonoCore.E3ImGUI.imgui_KeepWindows)
+// A part (E3's registered windows) is drawn between imgui_RecordBegin and imgui_RecordEnd, which note the Dear ImGui
+// windows it began. While the script says its drawing may stand (keepMs since it was drawn) and nothing about those
+// windows asks for a fresh one (hovered, held, moved, a popup or tooltip up, the font atlas or the display changed),
+// imgui_KeepWindows begins them again with Dear ImGui's skip-refresh policy, which keeps their draw lists, children
+// and layout as they were, and the part's own draw is skipped. The client's Lua windows are kept the same way
+// (ui/lua/window_replay.cpp); so are its rules here. The client is asked to repaint when the earliest kept drawing
+// is due (request_ui_refresh, after the scripts' OnUpdateImGui).
+
+constexpr ImGuiWindowFlags kTransientWindow =
+    ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_Modal | ImGuiWindowFlags_ChildMenu;
+
+void NoteAtlas(monoAppDomainInfo::KeptImGui& r) {
+    const ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    r.atlas = atlas ? atlas->TexData : nullptr;
+    r.atlasWidth = atlas && atlas->TexData ? atlas->TexData->Width : 0;
+    r.atlasHeight = atlas && atlas->TexData ? atlas->TexData->Height : 0;
+    r.discardedRects = atlas && atlas->Builder ? atlas->Builder->RectsDiscardedCount : 0;
+    r.discardedBakes = atlas && atlas->Builder ? atlas->Builder->BakedDiscardedCount : 0;
+    r.displayWidth = ImGui::GetIO().DisplaySize.x;
+    r.displayHeight = ImGui::GetIO().DisplaySize.y;
+}
+
+bool SameAtlas(const monoAppDomainInfo::KeptImGui& r) {
+    monoAppDomainInfo::KeptImGui now;
+    NoteAtlas(now);
+    return now.atlas == r.atlas && now.atlasWidth == r.atlasWidth && now.atlasHeight == r.atlasHeight &&
+           now.discardedRects == r.discardedRects && now.discardedBakes == r.discardedBakes &&
+           now.displayWidth == r.displayWidth && now.displayHeight == r.displayHeight;
+}
+
+bool RootOf(const ImGuiWindow* w, const ImGuiWindow* root) { return w && w->RootWindow == root; }
+
+// The draw lists skip-refresh keeps: the window's own and its visible children's.
+bool ListsKeepable(const ImGuiWindow& w, int depth = 0) {
+    if (depth > 64) return false;
+    for (const ImDrawCmd& cmd : w.DrawListInst.CmdBuffer)
+        if (cmd.UserCallback) return false; // its data may be gone
+    for (const ImGuiWindow* child : w.DC.ChildWindows)
+        if (child && !child->Hidden && !ListsKeepable(*child, depth + 1)) return false;
+    return true;
+}
+
+bool mono_ImGUI_KeepSupported() { return true; }
+
+void mono_ImGUI_RecordBegin(MonoString* key) {
+    monoAppDomainInfo* s = Script();
+    if (!s || !GImGui) return;
+    s->m_recordingKey = Str(key);
+    s->m_recordFirst = GImGui->WindowsActiveCount;
+    s->m_keptImGui[s->m_recordingKey].valid = false; // (valid again only once it is drawn to its end)
+}
+
+void mono_ImGUI_RecordEnd(MonoString* key) {
+    monoAppDomainInfo* s = Script();
+    if (!s || !GImGui || s->m_recordFirst < 0 || Str(key) != s->m_recordingKey) return;
+    ImGuiContext& g = *GImGui;
+    auto& r = s->m_keptImGui[s->m_recordingKey];
+    const int first = std::exchange(s->m_recordFirst, -1), last = g.WindowsActiveCount;
+    s->m_recordingKey.clear();
+    r.roots.clear();
+    r.valid = false;
+    auto inRange = [&](const ImGuiWindow* w) {
+        return w->LastFrameActive == g.FrameCount && w->BeginOrderWithinContext >= first &&
+               w->BeginOrderWithinContext < last;
+    };
+    for (const ImGuiWindow* w : g.Windows) {
+        if (!inRange(w)) continue;
+        if ((w->Flags & kTransientWindow) || w->Hidden || w->IsFallbackWindow) return;
+        if (w->Flags & ImGuiWindowFlags_ChildWindow) {
+            const ImGuiWindow* root = w->RootWindow;
+            if (!root || !inRange(root)) return; // a child of a window the part did not begin
+            continue;
+        }
+        r.roots.push_back({w->ID, w->Name, static_cast<int>(w->Flags)});
+    }
+    r.drawn = std::chrono::steady_clock::now();
+    NoteAtlas(r);
+    r.valid = true;
+}
+
+bool mono_ImGUI_KeepWindows(MonoString* key, int keepMs) {
+    monoAppDomainInfo* s = Script();
+    if (!s || !GImGui) return false;
+    auto it = s->m_keptImGui.find(Str(key));
+    if (it == s->m_keptImGui.end()) return false;
+    auto& r = it->second;
+    r.keepMs = keepMs;
+    if (!r.valid || keepMs <= 0 || std::chrono::steady_clock::now() - r.drawn >= std::chrono::milliseconds(keepMs))
+        return false;
+    if (!SameAtlas(r)) return false;
+    ImGuiContext& g = *GImGui;
+    for (const auto& root : r.roots) {
+        const ImGuiWindow* w = ImGui::FindWindowByID(root.id);
+        if (!w || root.name != w->Name) return false;
+        // Dear ImGui keeps a window only if it was up, laid out and visible on the last frame; one begun already this
+        // frame, or more than once on the last, holds another's content.
+        if (w->LastFrameActive != g.FrameCount - 1 || !w->WasActive || w->Hidden || w->HiddenFramesCannotSkipItems > 0)
+            return false;
+        if (w->BeginCountPreviousFrame != 1) return false;
+        if (RootOf(g.HoveredWindow, w) || RootOf(g.ActiveIdWindow, w) || RootOf(g.MovingWindow, w)) return false;
+        if (g.NavCursorVisible && RootOf(g.NavWindow, w)) return false;
+        if (!ListsKeepable(*w)) return false;
+    }
+    bool kept = true;
+    for (const auto& root : r.roots) {
+        ImGui::SetNextWindowRefreshPolicy(ImGuiWindowRefreshFlags_TryToAvoidRefresh);
+        ImGui::Begin(root.name.c_str(), nullptr, root.flags);
+        kept = kept && ImGui::GetCurrentWindow()->SkipRefresh;
+        ImGui::End();
+    }
+    // (Refreshed after all: drawn now, appended to by the part's own draw.)
+    if (!kept) r.valid = false;
+    return kept;
+}
+
+// When the earliest kept drawing is due (after the scripts' OnUpdateImGui): the client repaints then, though nothing
+// else changed (request_ui_refresh). Without it, a client that skips unchanged refreshes would leave the drawing
+// standing until something else repaints.
+void RequestKeptRefresh() {
+    if (!HAILSTONE_HOST_HAS(host, request_ui_refresh)) return;
+    const auto now = std::chrono::steady_clock::now();
+    std::optional<std::chrono::steady_clock::duration> next;
+    for (const auto& [name, script] : monoAppDomains)
+        for (const auto& [key, r] : script.m_keptImGui) {
+            if (!r.valid || r.keepMs <= 0) continue;
+            const auto left = std::max(r.drawn + std::chrono::milliseconds(r.keepMs) - now,
+                                       std::chrono::steady_clock::duration::zero());
+            if (!next || left < *next) next = left;
+        }
+    if (!next) return;
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(*next).count();
+    host->request_ui_refresh(host->host, static_cast<std::uint32_t>(std::min<long long>(ms, 60000)));
+}
+
 } // namespace
 
 // ---- each frame
@@ -792,8 +927,12 @@ void RunScriptsImGui() {
         const auto started = std::chrono::steady_clock::now();
         Invoke(script, script.m_OnUpdateImGui, "OnUpdateImGui");
         ImGui::ErrorRecoveryTryToRecoverState(&state);
+        // A part whose draw raised before its imgui_RecordEnd is drawn again next time (left invalid).
+        script.m_recordingKey.clear();
+        script.m_recordFirst = -1;
         ReportSection(script.m_imguiSection, name, "imgui", started);
     }
+    RequestKeptRefresh();
 }
 
 // From RegisterInternalCalls (hsmono.cpp): MQ2Mono's E3ImGUI names. (Two are registered twice, as in MQ2Mono.)
@@ -1020,4 +1159,9 @@ void RegisterImGuiInternalCalls() {
     // HSMono's own: which Dear ImGui the script's enums must match (E3ImGUI.ImGuiVersion.Init). MQ2Mono has neither.
     HSMONO_ICALL("MonoCore.E3ImGUI::imgui_GetVersionNum", mono_ImGUI_GetVersionNum);
     HSMONO_ICALL("MonoCore.E3ImGUI::imgui_HasDocking", mono_ImGUI_HasDocking);
+    // HSMono's own (not in MQ2Mono): kept windows.
+    HSMONO_ICALL("MonoCore.E3ImGUI::imgui_KeepSupported", mono_ImGUI_KeepSupported);
+    HSMONO_ICALL("MonoCore.E3ImGUI::imgui_RecordBegin", mono_ImGUI_RecordBegin);
+    HSMONO_ICALL("MonoCore.E3ImGUI::imgui_RecordEnd", mono_ImGUI_RecordEnd);
+    HSMONO_ICALL("MonoCore.E3ImGUI::imgui_KeepWindows", mono_ImGUI_KeepWindows);
 }

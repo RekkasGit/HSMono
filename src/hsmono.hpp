@@ -19,6 +19,7 @@
 #include <optional>
 #include <string>
 #include <string_view>  // ci_equals' parameters
+#include <vector>
 
 // HSMono's version: /mono version, and mq_GetHSMonoVersion (mq_GetMQ2MonoVersion, legacy) for the C# side. It counts
 // from 10.0, above every MQ2Mono version (0.442 at this port), so a script's checks for an MQ2Mono feature (E3's
@@ -77,6 +78,27 @@ struct monoAppDomainInfo
 	std::deque<std::string> m_CommandList;
 	// The client's performance window rows for its calls ("<name> pulse", "<name> imgui"; ReportSection).
 	std::string m_pulseSection, m_imguiSection;
+	// imgui_RecordBegin / imgui_RecordEnd / imgui_KeepWindows (hsmono_imgui.cpp): by the script's key, the Dear
+	// ImGui windows a part of its OnUpdateImGui drew last, which Dear ImGui's skip-refresh keeps as drawn while that
+	// part's draw is skipped (a HUD window whose data refreshes every 250 ms need not be drawn on every refresh).
+	struct KeptImGui {
+		struct Root {
+			unsigned id = 0;
+			std::string name;
+			int flags = 0;
+		};
+		std::vector<Root> roots;
+		bool valid = false; // drawn to its end, with nothing that cannot be kept (a popup, a tooltip ...)
+		std::chrono::steady_clock::time_point drawn{};
+		int keepMs = 0; // how long the script lets it be kept (its last imgui_KeepWindows)
+		// What the kept draw lists hold true for: the font atlas's texture and packing, the display.
+		const void* atlas = nullptr;
+		int atlasWidth = 0, atlasHeight = 0, discardedRects = 0, discardedBakes = 0;
+		float displayWidth = 0.0f, displayHeight = 0.0f;
+	};
+	std::map<std::string, KeptImGui> m_keptImGui;
+	std::string m_recordingKey;
+	int m_recordFirst = -1; // the frame's window count at imgui_RecordBegin
 
 	// mq_AddCommand: a command that runs the script's OnCommand with the whole line. False when the name is taken
 	// (the game's, the client's, another plugin's or another script's). app_domains.cpp.
