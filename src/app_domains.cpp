@@ -48,9 +48,10 @@ std::map<std::string, monoAppDomainInfo>::iterator FindScript(std::string_view n
     return monoAppDomains.end();
 }
 
-// MQ2Mono's shadow copy: the script's files go to <script folder>/<character>/ and load from there, so the originals
-// stay unlocked (rebuild while it runs) and boxed characters each have their own copy. Files only, not subfolders
-// (the character folders themselves live there); a file is copied when the original is newer.
+// MQ2Mono's shadow copy: the script's files go to <script folder>/characters/<character>/ and load from there, so the
+// originals stay unlocked (rebuild while it runs) and boxed characters each have their own copy. Files only, not
+// subfolders (characters/ itself, and the script's own folders such as E3's libs/, which it finds beside its
+// originals); a file is copied when the original is newer.
 std::optional<std::string> ShadowCopy(const fs::path& from, const fs::path& to) {
     std::error_code ec;
     fs::create_directories(to, ec);
@@ -141,7 +142,9 @@ std::optional<std::string> LoadScript(const std::string& name) {
     const fs::path source = PluginConfigDir() / "macros" / name;
     const std::string fileName = name + ".dll";
     if (!IsFile(source / fileName)) return "Cannot find " + PathUtf8(source / fileName);
-    const fs::path shadow = source / character;
+    // Not MQ2Mono's <script folder>/<character>/: a character named after one of the script's own folders (E3's
+    // libs/) would share it. Copies left in the old place are the player's to delete.
+    const fs::path shadow = source / "characters" / character;
     if (std::optional<std::string> error = ShadowCopy(source, shadow)) return error;
 
     std::string friendlyName = name;   // Mono's signature takes char*
