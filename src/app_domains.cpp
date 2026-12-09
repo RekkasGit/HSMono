@@ -139,9 +139,15 @@ std::optional<std::string> LoadScript(const std::string& name) {
     // As MQ2Mono: loading a script that runs restarts it.
     if (auto it = FindScript(name); it != monoAppDomains.end()) Unload(it);
 
-    const fs::path source = PluginConfigDir() / "macros" / name;
+    // apps/, not MQ2Mono's macros/: the scripts are programs, not macros. The add-on manager installs them there
+    // (this plugin's manifest offers it: hosts apps ...).
+    const fs::path source = PluginConfigDir() / "apps" / name;
     const std::string fileName = name + ".dll";
-    if (!IsFile(source / fileName)) return "Cannot find " + PathUtf8(source / fileName);
+    if (!IsFile(source / fileName)) {
+        const fs::path old = PluginConfigDir() / "macros" / name;
+        if (IsFile(old / fileName)) return "Cannot find " + PathUtf8(source / fileName) + "; move " + PathUtf8(old) + " there";
+        return "Cannot find " + PathUtf8(source / fileName);
+    }
     // Not MQ2Mono's <script folder>/<character>/: a character named after one of the script's own folders (E3's
     // libs/) would share it. Copies left in the old place are the player's to delete.
     const fs::path shadow = source / "characters" / character;

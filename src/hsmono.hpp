@@ -136,7 +136,7 @@ bool ClientThreadLent();
 // A name the player typed, as a script name (letters, digits, '_', '-', '.'; a trailing ".dll" dropped), or empty.
 std::optional<std::string> ScriptName(std::string_view typed);
 
-// /mono load: copies <plugin folder>/macros/<name>/ into its <character>/ folder and loads <name>.dll from there into a
+// /mono load: copies <plugin folder>/apps/<name>/ into its characters/<character>/ folder and loads <name>.dll from there into a
 // new app domain (InitAppDomain). A running script of that name is unloaded first. In game only. Empty on success.
 std::optional<std::string> LoadScript(const std::string& name);
 
