@@ -1,0 +1,28 @@
+# What of Mono goes into HSMono's Windows package, under runtime/mono/ (tools/release.sh; the client's docs/addons.md
+# "A plugin's own runtime"). Paths are under MQ2Mono-Framework64's resources/Mono/64bit/, Mono 6.12.0.206 for 64-bit
+# Windows as its installer lays it out; HSMono (src/mono_runtime.cpp) wants the library beside lib/ and etc/.
+#
+#   <path or glob>               taken, to the same place under runtime/mono/
+#   <path or glob> -> <place>    taken, to <place> under runtime/mono/ (a glob's files keep their names)
+#   - <path or glob>             left out, though an earlier line took it
+#
+# Mono's tools (.exe), their compilers (Roslyn, msbuild), the reference assemblies (*-api/), the GAC, Gtk#, debug
+# files and docs are left out: HSMono embeds the runtime and loads scripts, it compiles nothing. Which class libraries
+# E3 needs has not been narrowed down: all of 4.5's are taken but the build tools'. Narrow it by loading E3 against a
+# smaller list, and keep what it fails without.
+
+# The runtime, and the native libraries its class libraries call (Mono.Posix and its compression, TLS).
+bin/mono-2.0-sgen.dll -> mono-2.0-sgen.dll
+bin/MonoPosixHelper.dll -> MonoPosixHelper.dll
+bin/libmono-btls-shared.dll -> libmono-btls-shared.dll
+
+# The class libraries.
+lib/mono/4.5/*.dll
+lib/mono/4.5/Facades/*.dll
+- lib/mono/4.5/Microsoft.CodeAnalysis*.dll
+- lib/mono/4.5/Microsoft.Build*.dll
+- lib/mono/4.5/Mono.XBuild.Tasks.dll
+
+# Its configuration.
+etc/mono/config
+etc/mono/4.5/machine.config
