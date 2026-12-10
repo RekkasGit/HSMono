@@ -137,8 +137,11 @@ bool ClientThreadLent();
 std::optional<std::string> ScriptName(std::string_view typed);
 
 // /mono load: copies <plugin folder>/apps/<name>/ into its characters/<character>/ folder and loads <name>.dll from there into a
-// new app domain (InitAppDomain). A running script of that name is unloaded first. In game only. Empty on success.
-std::optional<std::string> LoadScript(const std::string& name);
+// new app domain (InitAppDomain). The folder and the .dll are found in any case of the name typed (apps/e3/E3.dll on
+// Linux too), and the folder's name is the script's. One the add-on manager installed loads only when the client allows
+// it (hosted_addon_status), and every load and unload is reported (hosted_addon_running). A running script of that
+// name is unloaded first. In game only. Empty on success.
+std::optional<std::string> LoadScript(const std::string& typed);
 
 // /mono unload: OnStop, its commands, its domain (UnloadAppDomain). False when no such script runs.
 bool UnloadScript(std::string_view name);

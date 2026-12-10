@@ -31,6 +31,39 @@ bool IsFile(const fs::path& p) {
     return fs::is_regular_file(p, ec);
 }
 
+// The entry of `dir` named `want` in any case, a folder or a file: the player types /mono load e3 for apps/e3/E3.dll,
+// and Linux's file names keep their case. The exact name is tried first, so a disk that ignores case (Windows, macOS)
+// or a name typed as installed lists nothing. Two entries that differ only in case (Linux) are refused, not picked.
+struct AnyCase {
+    std::optional<fs::path> path;
+    std::string error;   // set: more than one matches
+};
+AnyCase FindAnyCase(const fs::path& dir, const std::string& want, bool folder) {
+    // Nothing may throw out of a command. Each check has its own error code: one that fails must not end the listing.
+    auto fits = [folder](const fs::path& p) {
+        std::error_code ec;
+        return folder ? fs::is_directory(p, ec) : fs::is_regular_file(p, ec);
+    };
+    if (fits(dir / want)) return {dir / want, {}};
+    AnyCase found;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const fs::path& p = it->path();
+        if (!ci_equals(PathUtf8(p.filename()), want) || !fits(p)) continue;
+        if (found.path)
+            return {std::nullopt, "both " + PathUtf8(*found.path) + " and " + PathUtf8(p) + " match; remove one"};
+        found.path = p;
+    }
+    return found;
+}
+
+// apps/<name>/<name>.dll under `root`, both names in any case (FindAnyCase).
+AnyCase FindScriptDll(const fs::path& root, const std::string& name) {
+    AnyCase folder = FindAnyCase(root, name, true);
+    if (!folder.path) return folder;
+    return FindAnyCase(*folder.path, name + ".dll", false);
+}
+
 // A name that is safe as one folder or file name: no separators, no "..", nothing a file system treats specially.
 bool IsPathComponent(std::string_view s) {
     if (s.empty() || s.size() > 64 || s.find("..") != std::string_view::npos) return false;
@@ -67,8 +100,19 @@ std::optional<std::string> ShadowCopy(const fs::path& from, const fs::path& to) 
     return std::nullopt;
 }
 
+// The folder this plugin's manifest offers the add-on manager for scripts (hosts apps managed,native).
+constexpr const char* kScriptSlot = "apps";
+
+// Tells the client a script loaded or unloaded (hosted_addon_running), so a script the add-on manager installed counts
+// as running for another add-on's requires. Nothing on a client without it.
+void ReportRunning(const std::string& name, bool running) {
+    if (HAILSTONE_HOST_HAS(host, hosted_addon_running))
+        host->hosted_addon_running(host->host, kScriptSlot, name.c_str(), running ? 1 : 0);
+}
+
 void Unload(std::map<std::string, monoAppDomainInfo>::iterator it) {
     monoAppDomainInfo& d = it->second;
+    ReportRunning(it->first, false);
     Invoke(d, d.m_OnStop, "OnStop");
     std::this_thread::sleep_for(std::chrono::milliseconds(200));   // as MQ2Mono: give the script's threads time to end
     d.ClearCommands();
@@ -129,7 +173,7 @@ std::optional<std::string> ScriptName(std::string_view typed) {
     return std::string(typed);
 }
 
-std::optional<std::string> LoadScript(const std::string& name) {
+std::optional<std::string> LoadScript(const std::string& typed) {
     // The shadow folder is the character's, and OnPulse unloads every script outside the game.
     const std::optional<HailstonePlayer> player = hs::GetPlayer();
     if (!player || player->game_state != GAMESTATE_INGAME) return std::string("scripts run only in game");
@@ -137,16 +181,31 @@ std::optional<std::string> LoadScript(const std::string& name) {
     if (!IsPathComponent(character)) return "cannot use the character name '" + character + "' as a folder";
 
     // As MQ2Mono: loading a script that runs restarts it.
-    if (auto it = FindScript(name); it != monoAppDomains.end()) Unload(it);
+    if (auto it = FindScript(typed); it != monoAppDomains.end()) Unload(it);
 
     // apps/, not MQ2Mono's macros/: the scripts are programs, not macros. The add-on manager installs them there
     // (this plugin's manifest offers it: hosts apps ...).
-    const fs::path source = PluginConfigDir() / "apps" / name;
-    const std::string fileName = name + ".dll";
-    if (!IsFile(source / fileName)) {
-        const fs::path old = PluginConfigDir() / "macros" / name;
-        if (IsFile(old / fileName)) return "Cannot find " + PathUtf8(source / fileName) + "; move " + PathUtf8(old) + " there";
-        return "Cannot find " + PathUtf8(source / fileName);
+    // Both names as they are on disk, whatever case the player typed (FindAnyCase): the folder's is the script's name
+    // from here on (/mono list, its commands), and FindScript takes any case of it.
+    const AnyCase dll = FindScriptDll(PluginConfigDir() / "apps", typed);
+    if (!dll.error.empty()) return dll.error;
+    if (!dll.path) {
+        const fs::path wanted = PluginConfigDir() / "apps" / typed / (typed + ".dll");
+        const AnyCase old = FindScriptDll(PluginConfigDir() / "macros", typed);
+        if (old.path) return "Cannot find " + PathUtf8(wanted) + "; move " + PathUtf8(old.path->parent_path()) + " there";
+        return "Cannot find " + PathUtf8(wanted);
+    }
+    const fs::path source = dll.path->parent_path();
+    const std::string name = PathUtf8(source.filename());
+    const std::string fileName = PathUtf8(dll.path->filename());
+    // A script the add-on manager installed loads only when the client says so (hosted_addon_status): the player's
+    // Enabled switch in Add-ons, the add-ons it requires and the server's add-on policy. A copy put in by hand, or a
+    // client without the call, loads as before.
+    if (HAILSTONE_HOST_HAS(host, hosted_addon_status)) {
+        char why[256] = "";
+        if (host->hosted_addon_status(host->host, kScriptSlot, name.c_str(), why, sizeof why) ==
+            HAILSTONE_HOSTED_MUST_NOT_LOAD)
+            return name + " is not loaded: " + why;
     }
     // Not MQ2Mono's <script folder>/<character>/: a character named after one of the script's own folders (E3's
     // libs/) would share it. Copies left in the old place are the player's to delete.
@@ -204,6 +263,7 @@ std::optional<std::string> LoadScript(const std::string& name) {
     appDomainProcessQueue.push_back(name);
     mono.mono_domain_set(g_rootDomain, false);
 
+    ReportRunning(name, true);
     if (!Invoke(d, d.m_OnInit, "OnInit")) {
         Unload(monoAppDomains.find(name));
         return name + ": OnInit threw an exception; unloaded";
