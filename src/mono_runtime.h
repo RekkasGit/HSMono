@@ -81,8 +81,8 @@ void RegisterInternalCalls();
 // InitializePlugin; InitMono reads the file each time it tries to start Mono.
 void EnsureSettingsFile();
 
-// The add-on's runtime folder: hsmono.ini's monodirectory, else <plugin folder>/mono. The Mono InitMono uses may be an
-// installed one elsewhere.
+// The add-on's runtime folder: hsmono.ini's monodirectory, else <plugin folder>/runtime/mono (the Windows package's,
+// its manifest's bundles record). The Mono InitMono uses may be an installed one elsewhere.
 std::filesystem::path MonoRuntimeDir();
 
 // The plugin's own folder (host->config_dir): <Hailstone folder>/plugins/hsmono/. Empty when the client gives none.

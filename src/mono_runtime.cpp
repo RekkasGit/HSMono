@@ -26,7 +26,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// The library's name in a runtime folder of the add-on's (bundled, or hsmono.ini's monodirectory).
+// The library's name in a runtime folder of the add-on's (its own, runtime/mono/, or hsmono.ini's monodirectory).
 #if defined(_WIN32)
     constexpr const char* kMonoLibrary = "mono-2.0-sgen.dll";
 #elif defined(__APPLE__)
@@ -94,7 +94,9 @@ namespace {
                 out.push_back({*custom / kMonoLibrary, *custom, "hsmono.ini monodirectory"});
                 return out;
             }
-            out.push_back({config / "mono" / kMonoLibrary, config / "mono", "bundled"});
+            // The Windows package brings one (its manifest's bundles runtime/mono): the files at their installer's
+            // places below it, the library beside lib/ and etc/.
+            out.push_back({config / "runtime" / "mono" / kMonoLibrary, config / "runtime" / "mono", "bundled"});
         }
 #if defined(_WIN32)
         // The installer's layout is known (bin\, lib\mono\, etc\mono\), so its folders are given to Mono outright.
@@ -180,6 +182,7 @@ namespace {
     std::string HowToGetMono(const fs::path& config) {
         std::string out = "\nHSMono needs Mono, the full install (scripts use its class libraries too). Either:";
 #if defined(_WIN32)
+        out += "\n  install HSMono again from Add-ons: its Windows package brings Mono (runtime/mono), or";
         out += "\n  install Mono for Windows, 64-bit, from mono-project.com (Download, Windows), or";
 #elif defined(__APPLE__)
         out += "\n  install Mono from mono-project.com (Download, macOS), or with Homebrew:";
@@ -242,17 +245,17 @@ void EnsureSettingsFile() {
     if (fs::exists(file, ec) || ec) return;
     std::ofstream out(file, std::ios::binary);
     out << "; HSMono's settings, read when the first script is loaded (the first /mono load, which starts Mono).\n"
-           "; monodirectory: a Mono runtime folder to use instead of the add-on's own (<plugin folder>/mono) or an\n"
+           "; monodirectory: a Mono runtime folder to use instead of the add-on's own (<plugin folder>/runtime/mono) or an\n"
            "; installed Mono; it holds the runtime library and the lib/ and etc/ folders Mono is configured from.\n"
            "monodirectory=\n";
 }
 
-// The add-on's runtime folder: hsmono.ini's monodirectory, else <plugin folder>/mono. An installed Mono found by
-// InitMono may be elsewhere.
+// The add-on's runtime folder: hsmono.ini's monodirectory, else <plugin folder>/runtime/mono. An installed Mono found
+// by InitMono may be elsewhere.
 fs::path MonoRuntimeDir() {
     const fs::path config = ConfigDir();
     if (auto custom = IniRuntimeDir()) return *custom;
-    return config / "mono";
+    return config / "runtime" / "mono";
 }
 
 fs::path PluginConfigDir() { return ConfigDir(); }
