@@ -1,0 +1,6 @@
+# Text is stored with LF and checked out as the platform's own (CRLF on Windows): edits from Visual Studio and from
+# Linux then differ only where the text does.
+* text=auto
+# Run by bash (tools/release.sh, in Linux or WSL2 with the client's release containers): LF everywhere, since with
+# CRLF bash reads "#!/bin/bash\r" and stops.
+*.sh text eol=lf

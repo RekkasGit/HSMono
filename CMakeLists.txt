@@ -81,4 +81,4 @@ if(hsmono_platform)
 endif()
 
 # Link against parent targets if needed
-# target_link_libraries(HSMono PRIVATE MQ2Main)
+# target_link_libraries(HSMono PRIVATE MQ2Main)
