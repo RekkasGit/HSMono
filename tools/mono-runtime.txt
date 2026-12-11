@@ -6,10 +6,10 @@
 #   <path or glob> -> <place>    taken, to <place> under runtime/mono/ (a glob's files keep their names)
 #   - <path or glob>             left out, though an earlier line took it
 #
-# Mono's tools (.exe), their compilers (Roslyn, msbuild), the reference assemblies (*-api/), the GAC, Gtk#, debug
-# files and docs are left out: HSMono embeds the runtime and loads scripts, it compiles nothing. Which class libraries
-# E3 needs has not been narrowed down: all of 4.5's are taken but the build tools'. Narrow it by loading E3 against a
-# smaller list, and keep what it fails without.
+# Mono's tools (.exe), their compilers (Roslyn, msbuild), the reference assemblies (*-api/), Gtk#, debug files and
+# docs are left out: HSMono embeds the runtime and loads scripts, it compiles nothing. Which class libraries E3 needs
+# has not been narrowed down: all of 4.5's and the GAC's are taken but the build tools'. Narrow it by loading E3
+# against a smaller list, and keep what it fails without.
 
 # The runtime, and the native libraries its class libraries call (Mono.Posix and its compression, TLS).
 bin/mono-2.0-sgen.dll -> mono-2.0-sgen.dll
@@ -22,6 +22,15 @@ lib/mono/4.5/Facades/*.dll
 - lib/mono/4.5/Microsoft.CodeAnalysis*.dll
 - lib/mono/4.5/Microsoft.Build*.dll
 - lib/mono/4.5/Mono.XBuild.Tasks.dll
+
+# The GAC (gac/<name>/<version>__<key>/<name>.dll), which Mono resolves strong-named references through: 4.5/ holds a
+# copy of nearly every one, but Mono looks there only for a reference it maps onto its own framework. Without it E3
+# loads, then fails as its MonoCore.Core is made ("could not create MonoCore.Core"). Its programs (.exe), debug files
+# and the build tools are left out, as above.
+lib/mono/gac/*/*/*.dll
+lib/mono/gac/*/*/*.dll.config
+- lib/mono/gac/Microsoft.Build*/*/*.dll
+- lib/mono/gac/Mono.XBuild.Tasks/*/*.dll
 
 # Its configuration.
 etc/mono/config

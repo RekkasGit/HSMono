@@ -51,8 +51,11 @@ if [ -d "$copy/plugins/hsmono/release" ]; then
     find "$copy/plugins/hsmono/release" -mindepth 1 -maxdepth 1 -type d -newer "$stamp" -print0 |
     while IFS= read -r -d '' dir; do
         name=$(basename "$dir")
-        rm -rf "${here:?}/release/$name"
-        cp -R "$dir" "$here/release/$name"
+        # Emptied, not removed: Windows refuses to remove a folder that is open there (Explorer), and the share
+        # passes that on ("Device or resource busy").
+        mkdir -p "$here/release/$name"
+        find "${here:?}/release/$name" -mindepth 1 -delete
+        cp -R "$dir/." "$here/release/$name/"
         echo "copied back: $here/release/$name"
     done
 fi
