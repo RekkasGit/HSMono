@@ -3,16 +3,12 @@
 # hsmono_release target (CMakeLists.txt) after a build, Visual Studio's too:
 #
 #   cmake -DCLIENT=<client checkout> -DPLATFORMS="linux-x64=<HSMono.so>|windows-x64=<HSMono.dll>"
-#         -DMIN_CLIENT=<version> [-DVERSION=<version>] [-DKEY=<secret-key-file> -DSIGN=<hailstone_sign>]
+#         [-DKEY=<secret-key-file> -DSIGN=<hailstone_sign>]
 #         [-DPYTHON=<python>] [-DMONO_FRAMEWORK=<dir>] [-DMONO_TAG=<tag>] [-DCAPS=<caps>] [-DOUT_ROOT=<dir>]
 #         -P tools/release.cmake
 #
 #   PLATFORMS       each platform's library, PLATFORM=FILE, '|' between them (';' would split a custom command's
 #                   argument). One alone makes a release for that platform alone, with a warning.
-#   MIN_CLIENT      the oldest Hailstone it works with: the first with hosted add-ons and bundles. Required: an older
-#                   client refuses the Windows package, and nothing here can tell which release that is.
-#   VERSION         the add-on's version; its first two numbers are HSMono's own (src/hsmono.hpp kHsMonoVersion,
-#                   what /mono version says). Default: that version, .0.
 #   KEY, SIGN       sign the manifest with the client's hailstone_sign (none: not signed).
 #   PYTHON          runs the client's tools/make_addon.py, which writes the manifest and the zips and checks what
 #                   they hold as the client will (default: python3 or python on the PATH).
@@ -24,12 +20,19 @@
 #                   one outgoing packet)
 #   OUT_ROOT        where release/<version>/ goes (default: this checkout's release/)
 #
+# The add-on's version is HSMono's own (src/hsmono.hpp kHsMonoVersion, what /mono version says), .0, and the oldest
+# Hailstone it works with is MIN_CLIENT below.
+#
 # The packages and manifest land in <OUT_ROOT>/<version>/; tools/release.sh --upload, or a GitHub release made by hand,
 # publishes them.
 cmake_minimum_required(VERSION 3.25)
 
 get_filename_component(HSMONO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-foreach(required CLIENT PLATFORMS MIN_CLIENT)
+# The oldest Hailstone it works with: the first with hosted add-ons and bundles. An older client refuses the Windows
+# package.
+set(MIN_CLIENT 0.7.6)
+
+foreach(required CLIENT PLATFORMS)
     if(NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
         message(FATAL_ERROR "release.cmake: ${required} is not set (see the top of tools/release.cmake)")
     endif()
@@ -71,13 +74,7 @@ string(REGEX REPLACE ".*kHsMonoVersion = \"([0-9.]+)\".*" "\\1" own "${own}")
 if(own STREQUAL "")
     message(FATAL_ERROR "src/hsmono.hpp: no kHsMonoVersion")
 endif()
-if(NOT DEFINED VERSION OR VERSION STREQUAL "")
-    set(VERSION "${own}.0")
-endif()
-string(FIND "${VERSION}" "${own}." at)
-if(NOT at EQUAL 0)
-    message(FATAL_ERROR "VERSION ${VERSION} does not start with HSMono's own ${own}. (src/hsmono.hpp kHsMonoVersion)")
-endif()
+set(VERSION "${own}.0")
 
 set(out "${OUT_ROOT}/${VERSION}")
 set(stage "${OUT_ROOT}/stage-${VERSION}")

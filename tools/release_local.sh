@@ -3,8 +3,8 @@
 # CIFS folder shared with Windows): the share holds no symlinks and its clock runs apart from this machine's, which
 # trips MSVC's unpack, Wine and ninja. Takes release.sh's options as they are:
 #
-#   tools/release_local.sh --min-client 0.8.0 --unsigned
-#   tools/release_local.sh --min-client 0.8.0 --key <secret-key-file>
+#   tools/release_local.sh                  signed with ~/hailstone-keys/author.key
+#   tools/release_local.sh --unsigned       a build to review
 #
 #   1. Copies the client checkout, HSMono's clone in plugins/hsmono with it (git folders included, for the version and
 #      the commit), into LOCAL_COPY (default ~/local-build/<checkout's folder name>). Build folders, .docker, .claude,

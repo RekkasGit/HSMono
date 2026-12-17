@@ -1,27 +1,29 @@
 #!/bin/bash
 # Makes an HSMono release as a Hailstone add-on, start to finish, on Linux (or WSL2) with Docker:
 #
-#   tools/release.sh --min-client <version> --key <secret-key-file> | --unsigned [--version <version>]
-#                    [--platform linux-x64|windows-x64 ...] [--accept-msvc-license] [--no-build] [--upload]
+#   tools/release.sh [--key <secret-key-file> | --unsigned] [--platform linux-x64|windows-x64 ...]
+#                    [--accept-msvc-license] [--no-build] [--upload]
+#
+# The version is HSMono's own (src/hsmono.hpp kHsMonoVersion), .0; the oldest Hailstone it works with is fixed in
+# tools/release.cmake (MIN_CLIENT).
 #
 #   1. Builds HSMono alone in the client's release containers (the client's tools/docker/build.sh with
 #      BUILD_TARGETS=HSMono): linux-x64 on Ubuntu 24.04, so it loads wherever the client's own release does, and
 #      windows-x64 with MSVC under Wine. Into the client's build-<platform>/hailstone/plugins/hsmono/.
 #   2. Packs them with tools/release.cmake (as the hsmono_release target does after a Visual Studio build): a zip a
 #      platform, Mono in the Windows one's runtime/mono/ (MQ2Mono-Framework64 is cloned into a cache folder the first
-#      time), the manifest by the client's make_addon.py, signed with --key and checked.
+#      time), the manifest by the client's make_addon.py, signed with the key and checked.
 #   3. With --upload: makes the GitHub release v<version> on RekkasGit/HSMono with the three files, at the commit that
 #      was built, which must be pushed already. Without it the files wait in release/<version>/, and the commands to
 #      upload them (gh, or the web page) are printed.
 #
-# --min-client           the oldest Hailstone it works with: the first with hosted add-ons and bundles (required)
-# --key                  the secret key file the manifest is signed with (make one once with the client's
-#                        hailstone_sign keygen, keep it off GitHub, back it up: players' clients pin the first key)
+# --key                  the secret key file the manifest is signed with (default ~/hailstone-keys/author.key, as the
+#                        client's tools/make_addon_simple.py makes it; or make one once with hailstone_sign keygen).
+#                        Keep it off GitHub and back it up: players' clients pin the first key.
 # --unsigned             instead of --key: a build to review, not to publish. Each zip is also unpacked into
 #                        release/<version>-review/<platform>/ to look through. Sign it afterwards with
-#                        tools/release.sh ... --key <file> --no-build (packs the same files again, then signs), or
+#                        tools/release.sh --no-build (packs the same files again, then signs), or
 #                        hailstone_sign sign <file> release/<version>/hailstone-addon.txt. Refuses --upload.
-# --version              default: HSMono's own (src/hsmono.hpp kHsMonoVersion), .0
 # --platform             build and pack only these (default both); a release for one alone warns
 # --accept-msvc-license  the first Windows build downloads MSVC and the Windows SDK (about 3.3 GB, into the client's
 #                        .docker/msvc) under Microsoft's licence, which this accepts. Not needed once it is there, or
@@ -40,14 +42,12 @@ client=$(cd "${HAILSTONE_CLIENT:-$here/../..}" && pwd -P)
 sign=${HAILSTONE_SIGN:-$client/build/hailstone_sign}
 repo=${REPO:-RekkasGit/HSMono}
 
-usage="usage: tools/release.sh --min-client <version> --key <secret-key-file> | --unsigned [--version <version>]
-                        [--platform linux-x64|windows-x64 ...] [--accept-msvc-license] [--no-build] [--upload]"
+usage="usage: tools/release.sh [--key <secret-key-file> | --unsigned] [--platform linux-x64|windows-x64 ...]
+                        [--accept-msvc-license] [--no-build] [--upload]"
 die() { echo "release.sh: $*" >&2; exit 1; }
-min_client= version= key= build=1 upload=0 unsigned=0 platforms=()
+key= build=1 upload=0 unsigned=0 platforms=()
 while [ $# -gt 0 ]; do
     case $1 in
-        --min-client) min_client=${2:?$usage}; shift 2 ;;
-        --version) version=${2:?$usage}; shift 2 ;;
         --key) key=${2:?$usage}; shift 2 ;;
         --unsigned) unsigned=1; shift ;;
         --platform)
@@ -63,13 +63,13 @@ done
 [ ${#platforms[@]} -gt 0 ] || platforms=(linux-x64 windows-x64)
 
 # Everything that can be found wrong before an hour of building.
-[ -n "$min_client" ] || die "--min-client is required (the first Hailstone with hosted add-ons and bundles)"
 if [ $unsigned = 1 ]; then
     [ -z "$key" ] || die "--unsigned and --key: one or the other"
     [ $upload = 0 ] || die "--unsigned cannot --upload: players' clients pin the first key they see, so a release is signed"
 else
-    [ -n "$key" ] || die "--key is required (or --unsigned for a build to review): every published release is signed"
-    [ -f "$key" ] || die "$key: no such key file (make one: $client/build/hailstone_sign keygen <file>)"
+    [ -n "$key" ] || key=$HOME/hailstone-keys/author.key
+    [ -f "$key" ] || die "$key: no such key file (give --key, make one: $client/build/hailstone_sign keygen $key,
+             or --unsigned for a build to review): every published release is signed"
     [ -x "$sign" ] || die "$sign: not built (build the client: cmake --build $client/build --target hailstone_sign)"
 fi
 for tool in git cmake python3; do command -v $tool >/dev/null || die "needs $tool"; done
@@ -89,7 +89,8 @@ if [ $build = 1 ]; then
     fi
 fi
 own=$(sed -n 's/.*kHsMonoVersion = "\([0-9.]*\)".*/\1/p' "$here/src/hsmono.hpp" | head -1)
-[ -n "$version" ] || version=$own.0
+[ -n "$own" ] || die "src/hsmono.hpp: no kHsMonoVersion"
+version=$own.0
 commit=$(git -C "$here" rev-parse HEAD)
 dirty=0
 if ! git -C "$here" diff --quiet --ignore-cr-at-eol HEAD -- ||
@@ -122,7 +123,7 @@ for platform in "${platforms[@]}"; do
     packs+=("$platform=$client/build-$platform/hailstone/plugins/hsmono/$file")
 done
 joined=$(IFS='|'; echo "${packs[*]}")
-cmake "-DCLIENT=$client" "-DPLATFORMS=$joined" "-DMIN_CLIENT=$min_client" "-DVERSION=$version" \
+cmake "-DCLIENT=$client" "-DPLATFORMS=$joined" \
       "-DKEY=$key" "-DSIGN=${key:+$sign}" "-DMONO_FRAMEWORK=${MONO_FRAMEWORK:-}" "-DMONO_TAG=${MONO_TAG:-}" \
       "-DCAPS=${CAPS:-}" -P "$here/tools/release.cmake"
 out=$here/release/$version
@@ -140,7 +141,7 @@ if [ $unsigned = 1 ]; then
     done
     cp "$out/hailstone-addon.txt" "$review/"
     echo "review copy (unpacked): $review"
-    echo "not signed: sign with tools/release.sh ... --key <file> --no-build, then publish"
+    echo "not signed: sign with tools/release.sh --no-build, then publish"
     exit 0
 fi
 

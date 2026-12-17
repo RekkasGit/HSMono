@@ -45,8 +45,6 @@ install(TARGETS HSMono LIBRARY DESTINATION plugins COMPONENT examples EXCLUDE_FR
 # both platforms in the client's release containers). Build the target hsmono_release (in Visual Studio as any other):
 # it packs this build's HSMono, with Mono in runtime/mono/ on Windows, and the other platform's library when
 # HSMONO_RELEASE_OTHER names one, into plugins/hsmono/release/<version>/. Not part of a normal build.
-set(HSMONO_RELEASE_MIN_CLIENT "" CACHE STRING "hsmono_release: the oldest Hailstone it works with (required)")
-set(HSMONO_RELEASE_VERSION "" CACHE STRING "hsmono_release: the add-on's version (default: HSMono's own, .0)")
 set(HSMONO_RELEASE_KEY "" CACHE FILEPATH "hsmono_release: the secret key file the manifest is signed with (keep it off GitHub)")
 set(HSMONO_RELEASE_OTHER "" CACHE STRING
     "hsmono_release: the other platform's library, built elsewhere, as PLATFORM=FILE (linux-x64=/path/HSMono.so)")
@@ -72,7 +70,6 @@ if(hsmono_platform)
     endif()
     add_custom_target(hsmono_release
         COMMAND "${CMAKE_COMMAND}" "-DCLIENT=${CMAKE_SOURCE_DIR}" "-DPLATFORMS=${hsmono_platforms}"
-                "-DMIN_CLIENT=${HSMONO_RELEASE_MIN_CLIENT}" "-DVERSION=${HSMONO_RELEASE_VERSION}"
                 "-DKEY=${HSMONO_RELEASE_KEY}" "-DSIGN=${hsmono_sign}" "-DPYTHON=${Python3_EXECUTABLE}"
                 "-DMONO_FRAMEWORK=${HSMONO_MONO_FRAMEWORK}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/release.cmake"
         COMMENT "HSMono release (tools/release.cmake)"
