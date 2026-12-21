@@ -895,6 +895,13 @@ void RequestKeptRefresh() {
 
 // ---- each frame
 
+void AdoptClientImGuiContext() {
+    // A headless box runs no ImGui frame until a display shows it, so OnUpdateImGui (BeginScriptsImGui) may not have
+    // set the context yet when a script first calls ImGui: E3's imgui_GetColorU32 then read through a null GImGui.
+    void* context = host && host->imgui_context ? host->imgui_context(host->host) : nullptr;
+    if (context) ImGui::SetCurrentContext(static_cast<ImGuiContext*>(context));
+}
+
 static bool BeginScriptsImGui() {
     // The client's context, into this plugin's copy of Dear ImGui. Null without the 'ui' capability.
     void* context = host && host->imgui_context ? host->imgui_context(host->host) : nullptr;

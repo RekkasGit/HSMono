@@ -167,6 +167,9 @@ void ReportSection(std::string& name, const std::string& script, const char* wha
 void RegisterImGuiInternalCalls();
 // hsmono_imgui.cpp: each script's OnUpdateImGui, in the client's ImGui context (the plugin's OnUpdateImGui).
 void RunScriptsImGui();
+// The client's Dear ImGui context into this plugin's copy, frame or not (host imgui_context): a script asks ImGui for a
+// colour or a size outside its OnUpdateImGui (E3 from its own thread), which needs one. None offered: left as it was.
+void AdoptClientImGuiContext();
 // hsmono_imgui.cpp: the name of the window that has the keyboard focus (Dear ImGui's NavWindow) without its "##" id,
 // for mq_GetFocusedWindowName; empty when none has it or the client gives no ImGui context.
 std::string FocusedWindowName();

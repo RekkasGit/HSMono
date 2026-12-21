@@ -1007,6 +1007,7 @@ HAILSTONE_API void InitializePlugin(void) {
     EnsureSettingsFile();   // hsmono.ini, made if missing; InitMono reads it when the first script starts Mono
     if (!hs::AddCommand("/mono", MonoCommand)) WriteChatf("[HSMono] /mono could not be added");
     if (!hs::AddTopLevelObject("HSMono", HSMonoTlo)) WriteChatf("[HSMono] the HSMono TLO could not be added");
+    AdoptClientImGuiContext(); // (a script may ask ImGui before any frame: a headless box draws none until shown)
     WriteChatf("[HSMono] loaded");
 }
 
@@ -1135,6 +1136,7 @@ void ReportSection(std::string& name, const std::string& script, const char* wha
 
 HAILSTONE_API void OnPulse(void) {
     if (!g_rootDomain) return;   // Mono isn't running: no /mono yet
+    AdoptClientImGuiContext();   // before the scripts run (their ImGui calls outside a frame need the context)
     if (offThreadCall.exchange(false, std::memory_order_relaxed)) {
         static bool told = false;   // once: E3 asks from its thread all the time
         if (!told) {
