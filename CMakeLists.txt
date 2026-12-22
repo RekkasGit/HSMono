@@ -22,7 +22,10 @@ target_sources(HSMono PRIVATE
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
 target_include_directories(HSMono SYSTEM PRIVATE ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/misc/cpp)
-target_compile_definitions(HSMono PRIVATE $<TARGET_PROPERTY:imgui,INTERFACE_COMPILE_DEFINITIONS>)
+# Less the client's Windows import markers (IMGUI_API=__declspec(dllimport), where its imgui is a DLL): this copy is
+# compiled here, so an imported ImGui symbol would be unresolved (ImRect::ImRect from imgui_tables.cpp).
+target_compile_definitions(HSMono PRIVATE
+    "$<FILTER:$<TARGET_PROPERTY:imgui,INTERFACE_COMPILE_DEFINITIONS>,EXCLUDE,^IMGUI(_IMPL)?_API=>")
 # This copy's symbols stay inside the plugin: ImGui::* must neither take over the client's nor be taken over by them
 # (Linux and macOS; Windows exports nothing unmarked). The plugin's own exports are marked (HAILSTONE_API).
 set_target_properties(HSMono PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
