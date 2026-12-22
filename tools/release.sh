@@ -4,7 +4,7 @@
 #   tools/release.sh [--key <secret-key-file> | --unsigned] [--platform linux-x64|windows-x64 ...]
 #                    [--accept-msvc-license] [--no-build] [--upload]
 #
-# The version is HSMono's release (src/hsmono.hpp kHsMonoRelease); the oldest Hailstone it works with is fixed in
+# The version is HSMono's own (src/hsmono.hpp kHsMonoVersion), .0; the oldest Hailstone it works with is fixed in
 # tools/release.cmake (MIN_CLIENT).
 #
 #   1. Builds HSMono alone in the client's release containers (the client's tools/docker/build.sh with
@@ -88,8 +88,9 @@ if [ $build = 1 ]; then
              or set MSVC_DIR to an msvc-wine install"
     fi
 fi
-version=$(sed -n 's/.*kHsMonoRelease = "\([0-9.]*\)".*/\1/p' "$here/src/hsmono.hpp" | head -1)
-[ -n "$version" ] || die "src/hsmono.hpp: no kHsMonoRelease"
+own=$(sed -n 's/.*kHsMonoVersion = "\([0-9.]*\)".*/\1/p' "$here/src/hsmono.hpp" | head -1)
+[ -n "$own" ] || die "src/hsmono.hpp: no kHsMonoVersion"
+version=$own.0
 commit=$(git -C "$here" rev-parse HEAD)
 dirty=0
 if ! git -C "$here" diff --quiet --ignore-cr-at-eol HEAD -- ||

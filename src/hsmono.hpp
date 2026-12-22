@@ -25,10 +25,7 @@
 // from 10.0, above every MQ2Mono version (0.442 at this port), so a script's checks for an MQ2Mono feature (E3's
 // _MQ2MonoVersion >= 0.422m ...) pass; a feature not ported yet is a missing internal call, not a version a script can
 // test.
-inline constexpr const char* kHsMonoVersion = "10.0";
-// The release: kHsMonoVersion and a fix number. What /mono version says and the add-on's version (tools/release.sh).
-// The calls above keep the decimal, which E3 parses.
-inline constexpr const char* kHsMonoRelease = "10.0.1";
+inline constexpr const char* kHsMonoVersion = "10.1";
 
 inline bool ci_equals(std::string_view a, std::string_view b) {
 	auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
