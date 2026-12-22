@@ -68,7 +68,7 @@ void MonoCommand(const char* args) {
         return;
     }
     if (ci_equals(first, "version")) {
-        WriteChatf("[HSMono] Version: %s", kHsMonoVersion);
+        WriteChatf("[HSMono] Version: %s", kHsMonoRelease);
         return;
     }
     if (ci_equals(first, "unload") || ci_equals(first, "stop")) {

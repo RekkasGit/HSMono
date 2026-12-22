@@ -20,7 +20,7 @@
 #                   one outgoing packet)
 #   OUT_ROOT        where release/<version>/ goes (default: this checkout's release/)
 #
-# The add-on's version is HSMono's own (src/hsmono.hpp kHsMonoVersion, what /mono version says), .0, and the oldest
+# The add-on's version is HSMono's release (src/hsmono.hpp kHsMonoRelease, what /mono version says), and the oldest
 # Hailstone it works with is MIN_CLIENT below.
 #
 # The packages and manifest land in <OUT_ROOT>/<version>/; tools/release.sh --upload, or a GitHub release made by hand,
@@ -68,13 +68,12 @@ if(NOT DEFINED MONO_FRAMEWORK OR MONO_FRAMEWORK STREQUAL "")
     set(MONO_FRAMEWORK "${cache}/MQ2Mono-Framework64")
 endif()
 
-# The version: HSMono's own, which /mono version reports, is its start.
-file(STRINGS "${HSMONO}/src/hsmono.hpp" own REGEX "kHsMonoVersion = \"[0-9.]+\"")
-string(REGEX REPLACE ".*kHsMonoVersion = \"([0-9.]+)\".*" "\\1" own "${own}")
-if(own STREQUAL "")
-    message(FATAL_ERROR "src/hsmono.hpp: no kHsMonoVersion")
+# The version: HSMono's release, which /mono version reports.
+file(STRINGS "${HSMONO}/src/hsmono.hpp" VERSION REGEX "kHsMonoRelease = \"[0-9.]+\"")
+string(REGEX REPLACE ".*kHsMonoRelease = \"([0-9.]+)\".*" "\\1" VERSION "${VERSION}")
+if(VERSION STREQUAL "")
+    message(FATAL_ERROR "src/hsmono.hpp: no kHsMonoRelease")
 endif()
-set(VERSION "${own}.0")
 
 set(out "${OUT_ROOT}/${VERSION}")
 set(stage "${OUT_ROOT}/stage-${VERSION}")
