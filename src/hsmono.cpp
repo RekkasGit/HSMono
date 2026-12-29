@@ -742,7 +742,8 @@ unsigned char* mono_GetTargetBuffData(int32_t /*spawnId*/, int32_t* bufferLength
 // i64 HP percent, i32 pet id, u8 targetable, i32 target of target, f32 x, y, z, then the player's x, y, z (the same
 // in every record). E3 takes an empty list, or an id it does not know, as the cue to read every spawn again
 // (mq_GetSpawns3).
-// From get_spawns_data_bulk's records: the flags, heading, height, master, HP percent and position as they are. The pet
+// From get_spawns_data_bulk's records: the flags, heading, height, master and HP percent as they are. The positions are
+// in ${Spawn.X} and ${Spawn.Y}'s terms, as MQ2Mono's: the SDK gives the zone file's, whose x and y are swapped. The pet
 // id and target of target are 0: MQ2Mono's came from MacroQuest's player object (which extends the spawn), and do
 // not apply to the spawn list.
 static_assert(sizeof(HS_BulkSpawnHeader) == HS_BULK_SPAWN_HEADER_SIZE && HS_BULK_SPAWN_HEADER_SIZE == 16, "the spawn header");
@@ -788,11 +789,11 @@ unsigned char* mono_GetSpawns3_Delta(int32_t* bufferLength) {
             put(int32_t{0});   // pet id
             put(static_cast<uint8_t>((r.flags & HS_BULK_SPAWN_TARGETABLE) != 0));
             put(int32_t{0});   // target of target
-            put(r.x);
-            put(r.y);
+            put(r.y);   // x: the SDK's x and y are the zone file's, the other way round from ${Spawn.X} and ${Spawn.Y}
+            put(r.x);   // y
             put(r.z);
-            put(header.playerX);
             put(header.playerY);
+            put(header.playerX);
             put(header.playerZ);
         }
         host->release_bulk_buffer(host->host);
@@ -814,7 +815,8 @@ unsigned char* mono_GetSpawns3_Delta(int32_t* bufferLength) {
 //   str name, u8 named, i64 HP percent, i32 mana percent, i32 pet id, i32 player state, i32 race, str race name,
 //   u8 role playing, u8 sitting, u8 sneaking, u8 standing, u8 stunned, str suffix, u8 targetable,
 //   i32 target of target, u8 trader, str type, u8 underwater, f32 x, y, z, f32 the player's x, y, z, i32 deity.
-// From get_spawns_data_bulk's records (the flags, numbers and its seven strings, in the same order). Not in them, and 0:
+// From get_spawns_data_bulk's records (the flags, numbers and its seven strings, in the same order).
+// The positions' x and y are swapped back, as in mq_GetSpawns3_Delta. Not in them, and 0:
 // blind, endurance, mana, look, max endurance, mana percent; the pet id and target of target are MacroQuest's player
 // object's, not a spawn's. The HP is the bulk record's (the client knows a spawn's HP as a percent).
 // The bulk read goes into the host's bulk buffer, held until the last spawn's callback returns: a script's own call
@@ -939,11 +941,11 @@ void mono_GetSpawns3() {
         flag(HS_BULK_SPAWN_TRADER);
         str(text[6]);              // type
         flag(HS_BULK_SPAWN_UNDERWATER);
-        put(r.x);
-        put(r.y);
+        put(r.y);   // x: the SDK's x and y are the zone file's, the other way round from ${Spawn.X} and ${Spawn.Y}
+        put(r.x);   // y
         put(r.z);
-        put(header.playerX);
         put(header.playerY);
+        put(header.playerX);
         put(header.playerZ);
         put(r.deity);
         spawns3Length = static_cast<int32_t>(n);
