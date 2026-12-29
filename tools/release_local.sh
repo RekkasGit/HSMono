@@ -5,6 +5,8 @@
 #
 #   tools/release_local.sh                  signed with ~/hailstone-keys/author.key
 #   tools/release_local.sh --unsigned       a build to review
+#   tools/release_local.sh --lib windows-x64=<HSMono.dll>
+#                                           Linux built here, packed with a Windows library built on Windows
 #
 #   1. Copies the client checkout, HSMono's clone in plugins/hsmono with it (git folders included, for the version and
 #      the commit), into LOCAL_COPY (default ~/local-build/<checkout's folder name>). Build folders, .docker, .claude,
