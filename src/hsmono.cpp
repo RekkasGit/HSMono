@@ -294,7 +294,7 @@ void RunCommandNow(std::string line) {
 // look angle, as MQ2Mono's mono_LookAt. While the feet are wet the look points at it (its Z against the player's Z
 // less 0.9 of ${Me.Height}); levitating, straight up (64) or down (-64) when it is more than 5 above or below; else
 // level. MQ2Mono writes the heading and CameraAngle itself; here /face and /look do it (the 'move' capability).
-// ${Me.Height} is Hailstone's (its size), where MQ2Mono reads AvatarHeight.
+// ${Me.Height} is AvatarHeight, which MQ2Mono reads too (older Hailstone clients give the size instead).
 void mono_LookAt(float x, float y, float z) {
     if (!MayCallHost() || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return;
     char state[256];
